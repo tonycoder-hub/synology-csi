@@ -75,6 +75,19 @@ func parseSessions(lines string) []iscsiSession {
 		if len(e) < 4 {
 			continue
 		}
+		// `iscsiadm -m session` prints "tcp: [sid] portal,tpgt iqn" (optionally
+		// followed by "(non-flash)"). iscsiadm_session reads that with
+		// CombinedOutput, so stderr is mixed in. A warning such as
+		// "iscsiadm: could not read session targetname: 5" has four or more
+		// fields but is not a session; indexing a ':' split of the fourth
+		// field panics NodeUnstage (#161).
+		if !strings.HasPrefix(e[0], "tcp:") {
+			continue
+		}
+		iqnParts := strings.SplitN(e[3], ":", 2)
+		if len(iqnParts) < 2 {
+			continue
+		}
 		protocol := strings.Split(e[0], ":")[0]
 		id := r.Replace(e[1])
 		id64, _ := strconv.ParseInt(id, 10, 32)
@@ -85,7 +98,7 @@ func parseSessions(lines string) []iscsiSession {
 			Id:       int32(id64),
 			Portal:   portal,
 			Iqn:      e[3],
-			Name:     strings.Split(e[3], ":")[1],
+			Name:     iqnParts[1],
 		}
 		sessions = append(sessions, s)
 	}
